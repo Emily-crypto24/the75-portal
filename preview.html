@@ -170,21 +170,10 @@
       if (el) { el.textContent = msg; el.style.display = "block"; }
     }
 
-    // The name and date are checked on the server (checkGuestGate): the public page no longer carries the
-    // guest roster or the blocked-names list. If the server cannot be reached the guest is NOT let in.
-    // One narrow roll-out exception: if the server function is not deployed yet ("not-found" /
-    // "unimplemented") AND this page still carries the old lists, the old in-page check is used.
-    function legacyGateAvailable() {
-      return !!guestGateData && (Array.isArray(guestGateData.blockedGuestNames) || Array.isArray(guestGateData.guestRoster));
-    }
-    function legacyGateVerdict(name, enteredDate) {
-      const blockedNames = (guestGateData.blockedGuestNames || []).map(n => String(n).trim().toLowerCase());
-      if (blockedNames.includes(name.toLowerCase())) return { status: "blocked" };
-      if (enteredDate !== guestGateData.weddingDate) return { status: "date-mismatch" };
-      const roster = Array.isArray(guestGateData.guestRoster) ? guestGateData.guestRoster : [];
-      const match = roster.find(g => (g.name || "").trim().toLowerCase() === name.trim().toLowerCase());
-      return { status: "ok", onList: !!match, plusOneAllowed: match ? !!match.plusOneAllowed : false };
-    }
+    // The name and date are checked ONLY on the server (checkGuestGate): the public page does not carry the
+    // guest roster or the blocked-names list, and this page has no check of its own. A guest is let in only
+    // when the server answers status "ok". If the server cannot be reached, or answers anything else,
+    // the guest is NOT let in.
 
     window.submitGuestGate = async function() {
       const nameEl = document.getElementById("guest-gate-name");
@@ -207,9 +196,7 @@
         verdict = (await httpsCallable(functions, "checkGuestGate")({ slug: guestGateSlug, name, date: enteredDate })).data || {};
       } catch (e) {
         const code = String((e && e.code) || "");
-        if ((code === "functions/not-found" || code === "functions/unimplemented") && legacyGateAvailable()) {
-          verdict = legacyGateVerdict(name, enteredDate);
-        } else if (code === "functions/resource-exhausted") {
+        if (code === "functions/resource-exhausted") {
           resetBtn(); showGuestGateError("Too many tries. Please wait a few minutes and try again."); return;
         } else {
           resetBtn(); showGuestGateError("We couldn't check your details just now. Please try again in a moment, try a different browser, or contact us."); return;
